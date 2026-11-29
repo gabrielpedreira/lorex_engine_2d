@@ -23,6 +23,7 @@ const ARMAS = `// Sistema do jogo: ARMAS E TIRO.
 //
 // "arma" é a arma inteira como está em jogo/armas/<arma>.json:
 //   { nome, pente, slots, alcance, alturaTiro, dano, danoPorDistancia: [{ ate, dano }],
+//     atravessaPorDistancia: [{ ate, corpos }],
 //     linha: { opacidade, cor, espessura, duracao }, imagens: { hud, hudVazia, bala, menu },
 //     acaoTiro, acaoRecarga, animacaoSemBala }
 
@@ -37,6 +38,20 @@ export function danoNaDistancia(arma, distancia) {
   const porcento = arma.alcance > 0 ? (distancia / arma.alcance) * 100 : 0;
   const faixa = [...arma.danoPorDistancia].sort((a, b) => a.ate - b.ate).find((f) => porcento <= f.ate);
   return faixa ? faixa.dano : arma.dano;
+}
+
+/**
+ * Quantos corpos (inimigos) o tiro pode atravessar até "distancia" px.
+ * Faixas da arma: até "ate"% do alcance → "corpos". Ex.: até 50% → 2, até 100% → 1.
+ * O tiro acerta o 1º inimigo da linha, o 2º só se ele estiver numa distância que ainda atravesse 2, e assim por diante.
+ * @param {any} arma
+ * @param {number} distancia
+ * @returns {number}
+ */
+export function corposNaDistancia(arma, distancia) {
+  const porcento = arma.alcance > 0 ? (distancia / arma.alcance) * 100 : 0;
+  const faixa = [...(arma.atravessaPorDistancia ?? [])].sort((a, b) => a.ate - b.ate).find((f) => porcento <= f.ate);
+  return faixa ? faixa.corpos : 1;
 }
 
 /**
@@ -94,8 +109,8 @@ export const SISTEMAS: ModuloSistema[] = [
   },
   {
     id: 'armas', arquivo: 'sistema.armas.js', nome: 'Armas e tiro',
-    descricao: 'Dano por distância, como a linha do tiro aparece e some, regras do tiro e da recarga.',
-    funcoes: ['danoNaDistancia(arma, distancia)', 'linhaDoTiro(arma, restante)', 'usarArma(eu, jogo, acao, arma)'],
+    descricao: 'Dano por distância, quantos corpos o tiro atravessa, como a linha do tiro aparece e some, regras do tiro e da recarga.',
+    funcoes: ['danoNaDistancia(arma, distancia)', 'corposNaDistancia(arma, distancia)', 'linhaDoTiro(arma, restante)', 'usarArma(eu, jogo, acao, arma)'],
     texto: ARMAS,
   },
 ];

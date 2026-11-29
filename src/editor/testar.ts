@@ -8,8 +8,8 @@ import { MundoInterativo, type EstadoObjeto, type EtapaInspecao, type ResultadoI
 import { mapaVazio, resumoTransicao, transicaoPadrao, viagemDe, type Mapa, type Transicao, type Viagem } from '../core/mapa';
 import { MotorScripts, type FontesScripts } from './motorScripts';
 import type { ObjetoFase } from '../core/tipos';
-import { InimigoVivo, raioTiro, type TipoInimigo } from './inimigosTeste';
-import { danoNaDistancia, type AtaqueInimigo, type ConfigArma, type EventoIA } from '../core/inimigos';
+import { InimigoVivo, raioTiroVarios, type TipoInimigo } from './inimigosTeste';
+import { corposNaDistancia, danoNaDistancia, type AtaqueInimigo, type ConfigArma, type EventoIA } from '../core/inimigos';
 import { normalizarHud, type ConfigHud } from '../core/hud';
 import { elementoHud, posicionarHud, telaMorte } from '../ui/hud';
 import { el } from '../ui/dom';
@@ -1329,22 +1329,32 @@ export class ModoTeste {
     const ox = j.x + dir * (j.cfg.largura / 2);
     const oy = j.y - j.cfg.altura * arma.alturaTiro;
     const segs = this.mundo!.segmentosPortas().length ? this.segs.concat(this.mundo!.segmentosPortas()) : this.segs;
-    const { alvo, fimX } = raioTiro(segs, this.inimigos, ox, oy, dir, arma.alcance);
-    this.rastro = { x0: ox, y0: oy, x1: fimX, y1: oy, t: arma.linha.duracao, total: arma.linha.duracao, acertou: !!alvo, linha: arma.linha, arma };
-    // Dano pela distância (tabela da arma); o código da arma (aoCalcularDano) pode decidir outro
-    const distancia = Math.abs(fimX - ox);
-    // Regra do jogo (Código › Sistema do jogo › sistema.armas.js); a interna só se o módulo falhar
-    const doSistema = this.motor?.sistema('armas', 'danoNaDistancia', structuredClone(arma), distancia);
-    const pelaTabela = typeof doSistema === 'number' && Number.isFinite(doSistema) ? doSistema : danoNaDistancia(arma, distancia);
-    const dano = alvo && this.motor ? this.motor.calcularDano(distancia, alvo, pelaTabela) : pelaTabela;
-    LOG.add({ cat: 'personagem', texto: `tiro ${arma.nome} ${dir > 0 ? '→' : '←'} (${this.municao}/${arma.pente}): ${alvo ? `acertou ${alvo.nome} (${alvo.id}) a ${Math.round(distancia)} px (${Math.round((distancia / Math.max(1, arma.alcance)) * 100)}% do alcance) · dano ${dano}${dano !== pelaTabela ? ` (código; tabela ${pelaTabela})` : ''}` : 'errou'}` });
+    const { alvos, parede } = raioTiroVarios(segs, this.inimigos, ox, oy, dir, arma.alcance);
+    // Regras do jogo (Código › Sistema do jogo › sistema.armas.js); as internas só se o módulo falhar
+    const numero = (v: unknown, padrao: number) => (typeof v === 'number' && Number.isFinite(v) ? v : padrao);
+    const corposEm = (d: number) => numero(this.motor?.sistema('armas', 'corposNaDistancia', structuredClone(arma), d), corposNaDistancia(arma, d));
+    const danoEm = (d: number) => numero(this.motor?.sistema('armas', 'danoNaDistancia', structuredClone(arma), d), danoNaDistancia(arma, d));
+    // Atravessar corpos: o 2º inimigo da linha só é acertado se estiver numa distância que ainda atravesse 2, etc.
+    const acertados: { ini: InimigoVivo; dist: number }[] = [];
+    for (const a of alvos) { if (acertados.length + 1 > corposEm(a.dist)) break; acertados.push(a); }
+    const parou = acertados.length < alvos.length; // ficou preso no último corpo acertado
+    const fimDist = parou && acertados.length ? acertados[acertados.length - 1].dist : parede;
+    const alvo = acertados[0]?.ini ?? null;
+    this.rastro = { x0: ox, y0: oy, x1: ox + dir * fimDist, y1: oy, t: arma.linha.duracao, total: arma.linha.duracao, acertou: !!alvo, linha: arma.linha, arma };
+    const pct = (d: number) => Math.round((d / Math.max(1, arma.alcance)) * 100);
+    if (!acertados.length) LOG.add({ cat: 'personagem', texto: `tiro ${arma.nome} ${dir > 0 ? '→' : '←'} (${this.municao}/${arma.pente}): errou` });
     // O barulho do tiro chama a atenção de quem estiver perto
-    for (const i of this.inimigos) if (i !== alvo && i.vivo) this.tratarEventosInimigo(i, ouvir(i, j.x));
-    if (alvo) {
-      if (this.motor && !this.motor.inimigoLevouDano(alvo, dano)) { LOG.add({ cat: 'inimigo', texto: `${alvo.nome}: dano cancelado pelo código (aoLevarDano)` }); this.motor.atirou(alvo); return alvo; }
-      alvo.atingido();
-      this.tratarEventosInimigo(alvo, alvo.ia.levarDano(dano, j.x, { duracao: alvo.duracao }));
-    }
+    for (const i of this.inimigos) if (!acertados.some((a) => a.ini === i) && i.vivo) this.tratarEventosInimigo(i, ouvir(i, j.x));
+    acertados.forEach(({ ini, dist }, k) => {
+      // Dano pela distância de cada corpo (tabela da arma); o código da arma (aoCalcularDano) pode decidir outro
+      const pelaTabela = danoEm(dist);
+      const dano = this.motor ? this.motor.calcularDano(dist, ini, pelaTabela) : pelaTabela;
+      LOG.add({ cat: 'personagem', texto: `tiro ${arma.nome} ${dir > 0 ? '→' : '←'} (${this.municao}/${arma.pente}): ${k ? `atravessou e acertou (${k + 1}º corpo)` : 'acertou'} ${ini.nome} (${ini.id}) a ${Math.round(dist)} px (${pct(dist)}% do alcance) · dano ${dano}${dano !== pelaTabela ? ` (código; tabela ${pelaTabela})` : ''}` });
+      if (this.motor && !this.motor.inimigoLevouDano(ini, dano)) { LOG.add({ cat: 'inimigo', texto: `${ini.nome}: dano cancelado pelo código (aoLevarDano)` }); return; }
+      ini.atingido();
+      this.tratarEventosInimigo(ini, ini.ia.levarDano(dano, j.x, { duracao: ini.duracao }));
+    });
+    if (parou && alvos.length > acertados.length && acertados.length) LOG.add({ cat: 'personagem', texto: `o tiro parou em ${acertados[acertados.length - 1].ini.nome} (não atravessa ${acertados.length + 1} corpos a ${pct(alvos[acertados.length].dist)}% do alcance)` });
     this.motor?.atirou(alvo);
     return alvo;
   }

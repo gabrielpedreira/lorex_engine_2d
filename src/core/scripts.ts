@@ -344,6 +344,8 @@ interface Arma {
   readonly slots: number;
   /** Dano pela tabela de dano por distância (ex.: eu.danoEm(100)). */
   danoEm(distancia: number): number;
+  /** Quantos corpos o tiro atravessa a essa distância (faixas "Atravessar corpos"; ex.: eu.corposEm(100)). */
+  corposEm(distancia: number): number;
   /** Recarga pelas regras prontas da engine. */
   recarregar(): void;
   /** Tiro instantâneo com o dano e o alcance da arma; devolve o inimigo acertado ou null. */

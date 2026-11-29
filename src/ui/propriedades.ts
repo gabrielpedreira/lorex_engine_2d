@@ -731,7 +731,7 @@ export class PainelPropriedades {
   /** Só este inimigo: valores que trocam os do tipo (o resto continua vindo do tipo). */
   private secaoAjustesInimigo(i: InimigoFase, base: import('../core/inimigos').ConfigInimigo | undefined) {
     const titulo = el('h3', {}, 'Só este inimigo');
-    dica(titulo, 'Só este inimigo', 'Valores diferentes do tipo apenas para este inimigo (ex.: um zumbi mais forte). Igual ao tipo = segue o tipo. No código: bloco config da fase › inimigos › ajustes; no ▶ Testar: eu.config.');
+    dica(titulo, 'Só este inimigo', 'Valores diferentes do tipo apenas para este inimigo (ex.: um zumbi mais forte). Igual ao tipo = segue o tipo. No código: Código › sala › <inimigo> (id) · só este (ou o bloco da fase › inimigos › ajustes); no ▶ Testar: eu.config. Ajuste GERAL (todos do tipo): Personagens.');
     const b = base ?? inimigoPadrao();
     const campos = AJUSTES_INIMIGO.map((a) => {
       const proprio = i.ajustes?.[a.chave] !== undefined;

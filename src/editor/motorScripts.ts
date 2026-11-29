@@ -4,7 +4,7 @@ import type { ObjetoFase } from '../core/tipos';
 import type { InimigoVivo } from './inimigosTeste';
 import { toca, type MundoInterativo } from '../core/comportamentos';
 import { LOG } from '../core/log';
-import { danoNaDistancia } from '../core/inimigos';
+import { corposNaDistancia, danoNaDistancia } from '../core/inimigos';
 import { definicoes, valoresCampos } from '../core/definicoes';
 import type { Transicao, Viagem } from '../core/mapa';
 import { compilarComImports, linhaDoErro, type DonoScript, type ScriptCompilado } from '../core/scripts';
@@ -574,6 +574,7 @@ export class MotorScripts {
         get alcance() { return ponte.arma()?.alcance ?? 0; },
         get slots() { return ponte.arma()?.slots ?? 0; },
         danoEm: (d: number) => { const a = ponte.arma(); return a ? danoNaDistancia(a, Number(d) || 0) : 0; },
+        corposEm: (d: number) => { const a = ponte.arma(); return a ? corposNaDistancia(a, Number(d) || 0) : 1; },
         recarregar: () => ponte.recarregar(),
         /** Tiro instantâneo (dano e alcance da seção Arma). Devolve o inimigo acertado ou null. */
         disparar: () => { const a = ponte.disparar(); return a ? motor.handleInimigo(a) : null; },

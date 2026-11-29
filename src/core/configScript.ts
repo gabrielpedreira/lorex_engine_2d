@@ -10,7 +10,7 @@ import { normalizarArma, normalizarInimigo, type ConfigArma } from './inimigos';
 import { normalizarVida, type Personagem } from './personagem';
 import type { Fase, InimigoFase, LuzFase, ObjetoFase } from './tipos';
 import { normalizarLuz, novoIdInimigo, novoIdLuz } from './fase';
-import { normalizarAjustes } from './inimigos';
+import { AJUSTES_INIMIGO, normalizarAjustes } from './inimigos';
 import { normalizarHud, type ConfigHud } from './hud';
 import { normalizarControles, type Atalho, type Controles } from './controles';
 import { normalizarMapa, type Mapa } from './mapa';
@@ -255,6 +255,7 @@ export function blocoArma(a: ConfigArma): { valores: Bloco; comentarios: Record<
     valores: {
       nome: a.nome, pente: a.pente, slots: a.slots, alcance: a.alcance, alturaTiro: a.alturaTiro, dano: a.dano,
       danoPorDistancia: a.danoPorDistancia.map((f) => ({ ate: f.ate, dano: f.dano })),
+      atravessaPorDistancia: a.atravessaPorDistancia.map((f) => ({ ate: f.ate, corpos: f.corpos })),
       linha: { opacidade: a.linha.opacidade, cor: a.linha.cor, espessura: a.linha.espessura, duracao: a.linha.duracao },
       imagens: { hud: a.imagens.hud, hudVazia: a.imagens.hudVazia, bala: a.imagens.bala, menu: a.imagens.menu },
       acaoTiro: a.acaoTiro, acaoRecarga: a.acaoRecarga, animacaoSemBala: a.animacaoSemBala,
@@ -262,6 +263,7 @@ export function blocoArma(a: ConfigArma): { valores: Bloco; comentarios: Record<
     comentarios: {
       pente: 'balas por pente', slots: 'espaços no inventário', alcance: 'px até onde o tiro chega', alturaTiro: 'altura do tiro (0 = pés, 1 = cabeça)',
       dano: 'dano além da última faixa', danoPorDistancia: 'até "ate"% do alcance → "dano" (ex.: 50% → 2, 100% → 1)',
+      atravessaPorDistancia: 'quantos corpos o tiro atravessa: até "ate"% do alcance → até "corpos" inimigos no mesmo tiro (ex.: 50% → 2, 100% → 1)',
       'linha.opacidade': '% (0 = invisível, 100 = bem marcada)', 'linha.espessura': 'px', 'linha.duracao': 's na tela',
       'imagens.hud': 'arma carregada no HUD', 'imagens.hudVazia': 'arma descarregada no HUD', 'imagens.bala': 'cada bala no HUD', 'imagens.menu': 'no menu/inventário',
       acaoTiro: 'animação do personagem ao atirar', acaoRecarga: 'animação ao recarregar', animacaoSemBala: 'animação com o pente vazio',
@@ -274,6 +276,7 @@ export function aplicarBlocoArma(a: ConfigArma, b: Bloco): ConfigArma {
   return normalizarArma({
     ...a, ...pegar(b, ['nome', 'pente', 'slots', 'alcance', 'alturaTiro', 'dano', 'acaoTiro', 'acaoRecarga', 'animacaoSemBala']),
     danoPorDistancia: Array.isArray(d) ? d : a.danoPorDistancia,
+    atravessaPorDistancia: Array.isArray(b.atravessaPorDistancia) ? b.atravessaPorDistancia : a.atravessaPorDistancia,
     linha: b.linha && typeof b.linha === 'object' ? { ...a.linha, ...(b.linha as object) } : a.linha,
     imagens: b.imagens && typeof b.imagens === 'object' ? { ...a.imagens, ...(b.imagens as object) } : a.imagens,
     ...(camposDoBloco(b, a.campos) ? { campos: camposDoBloco(b, a.campos) } : {}),
@@ -497,4 +500,36 @@ export function blocoItens(i: import('./menu').ConfigItens): { valores: Bloco; c
 }
 export function aplicarBlocoItens(_i: import('./menu').ConfigItens, b: Bloco): import('./menu').ConfigItens {
   return normalizarItens(b);
+}
+
+// ---------- Inimigo colocado: só este (ajuste individual) ----------
+// O tipo (Personagens › Zumbi) vale para todos os zumbis; este bloco troca valores só de UM inimigo da sala.
+// Aparecem todos os valores; os iguais ao tipo continuam seguindo o tipo (mudou o tipo, este acompanha).
+
+type BaseInimigo = Partial<Record<string, number>>;
+/** Bloco de um inimigo colocado: todos os ajustes, com o valor dele (o do tipo quando não foi trocado). */
+export function blocoInimigoColocado(i: InimigoFase, base: BaseInimigo, nomeTipo: string): { valores: Bloco; comentarios: Record<string, string> } {
+  const valores: Bloco = {}, comentarios: Record<string, string> = {};
+  for (const a of AJUSTES_INIMIGO) {
+    const proprio = i.ajustes?.[a.chave];
+    const doTipo = base[a.chave] ?? 0;
+    valores[a.chave] = proprio ?? doTipo;
+    comentarios[a.chave] = proprio !== undefined && proprio !== doTipo
+      ? `${a.nome}: SÓ ESTE (o tipo ${nomeTipo} tem ${doTipo})`
+      : `${a.nome}: igual ao tipo ${nomeTipo} (mude para valer só para este)`;
+  }
+  return { valores, comentarios };
+}
+/** Código → dados: o que ficou diferente do tipo vira ajuste só deste inimigo; o que ficou igual volta a seguir o tipo. */
+export function aplicarBlocoInimigoColocado(i: InimigoFase, b: Bloco, base: BaseInimigo): InimigoFase {
+  const r: Record<string, number> = {};
+  for (const a of AJUSTES_INIMIGO) {
+    const v = Number(b[a.chave]);
+    if (b[a.chave] === undefined || !Number.isFinite(v)) continue;
+    if (v !== (base[a.chave] ?? 0)) r[a.chave] = v;
+  }
+  const aj = normalizarAjustes(r);
+  const novo: InimigoFase = { ...i };
+  if (aj) novo.ajustes = aj; else delete novo.ajustes;
+  return novo;
 }

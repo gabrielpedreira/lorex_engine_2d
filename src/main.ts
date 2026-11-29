@@ -41,6 +41,8 @@ import { arquivoScript, importarModulo, modeloScript, tiposApi } from './core/sc
 import { SISTEMAS } from './core/sistemaPadrao';
 import { definirDefinicoes, normalizarDefinicoes } from './core/definicoes';
 import { ligacoesCampos } from './ui/camposJogo';
+import { aplicarBlocoInimigoColocado, blocoInimigoColocado } from './core/configScript';
+import { inimigoPadrao } from './core/inimigos';
 import { aplicarBlocoControles, aplicarBlocoHud, aplicarBlocoItens, aplicarBlocoMapa, aplicarBlocoMenu, blocoControles, blocoHud, blocoItens, blocoMapa, blocoMenu } from './core/configScript';
 import { aplicarBlocoArma, aplicarBlocoFase, aplicarBlocoJogo, aplicarBlocoObjeto, aplicarBlocoPersonagem, blocoArma, blocoFase, blocoJogo, blocoObjeto, blocoPersonagem, escreverBloco, lerBloco, mesmosValores } from './core/configScript';
 import { modeloArma, modeloComportamento, modeloInimigoZumbi } from './core/modelosScript';
@@ -816,20 +818,19 @@ painelCodigo.registrarFonte(async () => {
       ligar: async (a) => { estado.alterar(() => { o.script = a; }); return !!(await garantirFaseSalva()); },
     });
   }
-  // Inimigos colocados: o código é do TIPO (personagem NPC), compartilhado por todos daquele tipo
+  // Inimigos colocados: ajuste SÓ DESTE (script próprio só com o bloco config). O ajuste GERAL (todos do tipo) e o
+  // comportamento (aoPensar…) ficam no código do tipo: Personagens › <tipo>.
   for (const i of f.inimigos) {
     const t = tiposInimigo.get(i.personagem);
+    const nomeTipo = t?.p.nome ?? i.personagem;
+    const base = baseInimigo(i.personagem);
+    const qtd = i.ajustes ? Object.keys(i.ajustes).length : 0;
     lista.push({
-      ...(t ? modeloPersonagem(t.p) : {}),
-      chave: 'ini:' + i.id, grupo, nome: `${t?.p.nome ?? i.personagem} (${i.id})`, detalhe: `inimigo · código do tipo ${i.personagem}`,
-      dono: 'inimigo', arquivo: t?.p.script ?? null, arquivoNovo: arquivoScript.inimigo(i.personagem),
-      ligar: async (a) => {
-        const atual = normalizarPersonagem(JSON.parse(await plat.lerDados('personagens', i.personagem)));
-        atual.script = a;
-        await plat.salvarDados('personagens', i.personagem, JSON.stringify(atual, null, 2));
-        await carregarTiposInimigo();
-        return true;
-      },
+      modelo: comBloco(modeloInimigoColocado(i, nomeTipo, f.nome), blocoInimigoColocado(i, base, nomeTipo), `${nomeTipo} ${i.id} (só este)`),
+      chave: 'ini:' + i.id, grupo, nome: `${nomeTipo} (${i.id}) · só este`,
+      detalhe: qtd ? `${qtd} ajuste(s) só dele · geral em Personagens › ${nomeTipo}` : `igual ao tipo · geral em Personagens › ${nomeTipo}`,
+      dono: 'modulo', arquivo: i.script ?? null, arquivoNovo: arquivoScript.objeto(arqFase, i.id),
+      ligar: async (a) => { estado.alterar(() => { i.script = a; }); return !!(await garantirFaseSalva()); },
     });
   }
   return lista;
@@ -894,6 +895,7 @@ painelCodigo.registrarFonte(async () => {
   const usados = new Set<string>(['jogo.js', 'hud.js', 'controles.js', 'mapa.js', 'menu.js', 'itens.js', ...SISTEMAS.map((s) => s.arquivo)]);
   if (estado.fase.script) usados.add(estado.fase.script);
   for (const o of estado.fase.objetos) if (o.script) usados.add(o.script);
+  for (const i of estado.fase.inimigos) if (i.script) usados.add(i.script);
   for (const arq of await plat.listarDados('personagens')) {
     try { const p = JSON.parse(await plat.lerDados('personagens', arq)) as { script?: string }; if (p.script) usados.add(p.script); } catch { /* ignora */ }
   }
@@ -1041,6 +1043,7 @@ async function sincronizarBlocos() {
     const usos = new Map<string, number>();
     for (const o of f.objetos) if (o.script) usos.set(o.script, (usos.get(o.script) ?? 0) + 1);
     for (const o of f.objetos) if (o.script && usos.get(o.script) === 1) await trocar(o.script, blocoObjeto(o), o.nome, arqFase);
+    for (const i of f.inimigos) if (i.script) { const nt = tiposInimigo.get(i.personagem)?.p.nome ?? i.personagem; await trocar(i.script, blocoInimigoColocado(i, baseInimigo(i.personagem), nt), `${nt} ${i.id} (só este)`, arqFase); }
     for (const arq of await plat.listarDados('personagens')) {
       try { const p = normalizarPersonagem(JSON.parse(await plat.lerDados('personagens', arq))); await trocar(p.script, blocoPersonagem(p), p.nome, 'jogo/personagens/' + arq); } catch { /* ilegível */ }
     }
@@ -1102,6 +1105,16 @@ async function aplicarBlocoDoScript(arquivo: string) {
   if (f.script === arquivo && !mesmosValores(blocoFase(f).valores, b)) { estado.alterar((x) => aplicarBlocoFase(x, b)); mudou.push(f.nome); }
   const donos = f.objetos.filter((o) => o.script === arquivo);
   if (donos.length === 1 && !mesmosValores(blocoObjeto(donos[0]).valores, b)) { estado.alterar(() => aplicarBlocoObjeto(donos[0], b)); mudou.push(donos[0].nome); }
+  // Inimigo colocado (só este): o que ficou diferente do tipo vira ajuste dele
+  const ini = f.inimigos.find((i) => i.script === arquivo);
+  if (ini) {
+    const base = baseInimigo(ini.personagem);
+    const novo = aplicarBlocoInimigoColocado(ini, b, base);
+    if (JSON.stringify(novo.ajustes ?? {}) !== JSON.stringify(ini.ajustes ?? {})) {
+      estado.alterar(() => { if (novo.ajustes) ini.ajustes = novo.ajustes; else delete ini.ajustes; });
+      mudou.push(`${ini.id} (só este)`);
+    }
+  }
   for (const arq of await plat.listarDados('personagens')) {
     try {
       const p = normalizarPersonagem(JSON.parse(await plat.lerDados('personagens', arq)));
@@ -1123,7 +1136,7 @@ async function aplicarBlocoDoScript(arquivo: string) {
   if (!mudou.length) return;
   if (mudou.some((n) => !['jogo', 'HUD', 'Controles', 'Mapa', 'Menu', 'Itens'].includes(n))) await carregarTiposInimigo();
   // A fase mudou pelo código: salva junto (se já tinha arquivo), para o valor valer no ▶ Testar e no disco
-  if (estado.sujo && estado.arquivoFase && (f.script === arquivo || donos.length)) await salvar();
+  if (estado.sujo && estado.arquivoFase && (f.script === arquivo || donos.length || ini)) await salvar();
   LOG.add({ cat: 'codigo', arquivo, texto: `valores do bloco config aplicados em: ${mudou.join(', ')}` });
   estado.avisar(`Valores do código aplicados: ${mudou.join(', ')}`);
 }
@@ -1133,6 +1146,20 @@ estado.on('arquivo', () => sincronizarBlocosDepois(300));
 
 // ---------- Tipos de inimigo (personagens NPC) ----------
 let tiposInimigo = new Map<string, TipoInimigo>();
+/** Valores do TIPO de inimigo (vida, velocidades…): a base dos ajustes "só este". */
+function baseInimigo(personagem: string): Record<string, number> {
+  return { ...(tiposInimigo.get(personagem)?.p.inimigo ?? inimigoPadrao()) } as unknown as Record<string, number>;
+}
+/** Texto inicial do script "só este" de um inimigo colocado. */
+function modeloInimigoColocado(i: { id: string }, nomeTipo: string, fase: string) {
+  return [
+    `// ${nomeTipo} ${i.id} da sala ${fase}: ajustes SÓ DESTE inimigo.`,
+    `// Mude um valor e salve (Ctrl+S): só ${i.id} muda; os outros ${nomeTipo.toLowerCase()}s continuam com os valores do tipo.`,
+    `// Valor igual ao do tipo = segue o tipo (se o tipo mudar, este acompanha).`,
+    `// Ajuste GERAL (todos os ${nomeTipo.toLowerCase()}s) e comportamento (aoPensar, ataques): Código › Personagens › ${nomeTipo}.`,
+    '',
+  ].join('\n');
+}
 /** Lê os personagens NPC (com IA de inimigo) e carrega as texturas: o editor desenha e o ▶ Testar usa. */
 async function carregarTiposInimigo() {
   const novo = new Map<string, TipoInimigo>();

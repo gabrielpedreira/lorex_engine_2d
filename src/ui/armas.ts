@@ -236,6 +236,25 @@ export class EditorArmas {
     mais.addEventListener('click', () => { const maior = Math.max(0, ...a.danoPorDistancia.map((f) => f.ate)); a.danoPorDistancia.push({ ate: Math.min(100, maior + 25), dano: 1 }); this.mudou(); });
     col.append(mais, campo('Dano além das faixas', numero(a.dano, (v) => { a.dano = v; }, 0.5), 'Usado quando nenhuma faixa cobre a distância.'));
 
+    // Atravessar corpos
+    const tCorpos = el('h3', {}, 'Atravessar corpos');
+    dica(tCorpos, 'Atravessar corpos', 'Quantos inimigos o mesmo tiro pode acertar, conforme a distância. Ex.: até 50% do alcance → 2 corpos, até 100% → 1. O 2º inimigo da linha só leva o tiro se estiver numa distância que ainda atravesse 2. O dano de cada um segue as faixas de dano acima.');
+    col.append(tCorpos);
+    [...a.atravessaPorDistancia].sort((x, y) => x.ate - y.ate).forEach((f) => {
+      const ate = el('input', { type: 'number', value: f.ate, step: 5, min: 0, max: 100, 'aria-label': 'Até (% do alcance)' });
+      ate.addEventListener('change', () => { f.ate = Math.max(0, Math.min(100, Number(ate.value) || 0)); this.mudou(); });
+      const corpos = el('input', { type: 'number', value: f.corpos, step: 1, min: 1, 'aria-label': 'Corpos' });
+      corpos.addEventListener('change', () => { f.corpos = Math.max(1, Math.round(Number(corpos.value) || 1)); this.mudou(); });
+      const tirar = el('button', { type: 'button', class: 'secundario', 'aria-label': 'Remover faixa' }, '×');
+      dica(tirar, 'Remover faixa');
+      tirar.addEventListener('click', () => { a.atravessaPorDistancia = a.atravessaPorDistancia.filter((x) => x !== f); this.mudou(); });
+      col.append(el('div', { class: 'arma-faixa-linha' }, el('span', {}, 'até'), ate, el('span', { class: 'arma-faixa-px' }, `% (${Math.round((f.ate / 100) * a.alcance)} px) → corpos`), corpos, tirar));
+    });
+    const maisC = el('button', { type: 'button', class: 'secundario largo' }, '+ Faixa de corpos');
+    dica(maisC, 'Nova faixa', 'Mais uma parte do alcance com um número próprio de corpos atravessados. Sem faixa para a distância: 1 corpo.');
+    maisC.addEventListener('click', () => { const maior = Math.max(0, ...a.atravessaPorDistancia.map((f) => f.ate)); a.atravessaPorDistancia.push({ ate: Math.min(100, maior + 25), corpos: 1 }); this.mudou(); });
+    col.append(maisC);
+
     // Linha do tiro
     col.append(el('h3', {}, 'Linha do tiro'),
       el('div', { class: 'deslizante' }, (() => { const l = el('label', { for: 'arma-vis' }, 'Visibilidade'); dica(l, 'Visibilidade da linha', 'Opacidade da linha do tiro em %: 0 = invisível (só o clarão na boca e o acerto), 30 ≈ pouco visível, 100 = bem marcada. A regra que desenha fica no código do jogo: Código › Sistema do jogo › sistema.armas.js.'); vis.id = 'arma-vis'; return l; })(), vis, visTxt),

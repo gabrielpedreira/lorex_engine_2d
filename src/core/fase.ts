@@ -80,6 +80,7 @@ export function normalizarFase(dados: unknown): Fase {
       id: String(i.id), personagem: i.personagem, x: Number(i.x) || 0, y: Number(i.y) || 0, olhandoDireita: !!i.olhandoDireita,
       ...(typeof i.surge === 'string' && i.surge ? { surge: i.surge } : {}),
       ...(normalizarAjustes(i.ajustes) ? { ajustes: normalizarAjustes(i.ajustes) } : {}),
+      ...(typeof i.script === 'string' && i.script ? { script: i.script } : {}),
     })),
     luzes: (Array.isArray(d.luzes) ? d.luzes : []).filter((l) => l && typeof l === 'object').map(normalizarLuz),
     iluminacao: { ...iluminacaoPadrao(), ...(d.iluminacao ?? {}) },

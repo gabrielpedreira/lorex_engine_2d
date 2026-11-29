@@ -143,6 +143,29 @@ export function podeAndar(segs: Segmento[], x: number, y: number, largura: numbe
 }
 
 /** Tiro instantâneo: devolve o primeiro inimigo vivo na linha e onde o tiro parou (parede ou alcance). */
+/** Todos os inimigos na linha do tiro (do mais perto ao mais longe), antes da parede; parede = distância até a parede ou o alcance. */
+export function raioTiroVarios(segs: Segmento[], inimigos: InimigoVivo[], ox: number, oy: number, dir: -1 | 1, alcance: number) {
+  let parede = alcance;
+  for (const s of segs) {
+    if (s.umaVia) continue;
+    const xi = xEm(s, oy);
+    if (xi === null) continue;
+    const d = (xi - ox) * dir;
+    if (d > 0 && d < parede) parede = d;
+  }
+  const alvos: { ini: InimigoVivo; dist: number }[] = [];
+  for (const i of inimigos) {
+    if (!i.vivo) continue;
+    const b = i.caixa();
+    if (oy < b.y || oy > b.y + b.h) continue;
+    const d = dir > 0 ? b.x - ox : ox - (b.x + b.w);
+    const dist = ox >= b.x && ox <= b.x + b.w ? 0 : d;
+    if (dist >= 0 && dist < parede) alvos.push({ ini: i, dist });
+  }
+  alvos.sort((a, b) => a.dist - b.dist);
+  return { alvos, parede };
+}
+
 export function raioTiro(segs: Segmento[], inimigos: InimigoVivo[], ox: number, oy: number, dir: -1 | 1, alcance: number) {
   let fim = alcance;
   for (const s of segs) {

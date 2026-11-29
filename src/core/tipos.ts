@@ -79,6 +79,8 @@ export interface InimigoFase {
   surge?: string;
   /** Só este inimigo: valores que trocam os do tipo (vida, velocidades, visão…). Ausente = igual ao tipo. */
   ajustes?: Partial<Record<import('./inimigos').ChaveAjusteInimigo, number>>;
+  /** Script só deste inimigo (jogo/scripts/<fase>.<id>.js): o bloco config com os ajustes dele. */
+  script?: string;
 }
 
 export type FormaLuz = 'circulo' | 'cone' | 'retangulo';

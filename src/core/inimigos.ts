@@ -342,6 +342,8 @@ export interface ConfigArma {
   slots: number;
   /** Dano conforme a distância: até "ate"% do alcance → "dano" (a primeira faixa que cobrir vale; sem faixa, usa "dano"). */
   danoPorDistancia: FaixaDano[];
+  /** Quantos corpos o tiro atravessa conforme a distância: até "ate"% do alcance → até "corpos" inimigos acertados no mesmo tiro. */
+  atravessaPorDistancia: FaixaCorpos[];
   /** Linha do tiro na tela. */
   linha: LinhaTiro;
   /** Imagens (caminhos relativos a jogo/): HUD carregada/descarregada, ícone de cada bala, menu/inventário. */
@@ -353,6 +355,7 @@ export interface ConfigArma {
 }
 
 export interface FaixaDano { ate: number; dano: number }
+export interface FaixaCorpos { ate: number; corpos: number }
 /** Linha do tiro: opacidade em % (0 = invisível, só o clarão e o acerto; 100 = bem marcada). */
 export interface LinhaTiro { opacidade: number; cor: string; espessura: number; duracao: number }
 /** Arquivos antigos guardavam "visivel" / "pouco" / "invisivel". */
@@ -363,9 +366,17 @@ export function armaPadrao(): ConfigArma {
   return {
     nome: 'Pistola', acaoTiro: 'tiro', acaoRecarga: 'recarga', animacaoSemBala: 'tiro_sem_bala', pente: 7, dano: 1, alcance: 420, alturaTiro: 0.62,
     slots: 1, danoPorDistancia: [{ ate: 50, dano: 2 }, { ate: 100, dano: 1 }],
+    atravessaPorDistancia: [{ ate: 100, corpos: 1 }],
     linha: { opacidade: 85, cor: '#fff2a8', espessura: 1, duracao: 0.07 },
     imagens: { hud: '', hudVazia: '', bala: '', menu: '' },
   };
+}
+
+/** Quantos corpos o tiro pode atravessar a "distancia" px (pelas faixas da arma; sem faixa = 1). */
+export function corposNaDistancia(a: ConfigArma, distancia: number): number {
+  const pct = a.alcance > 0 ? (distancia / a.alcance) * 100 : 0;
+  const f = [...a.atravessaPorDistancia].sort((x, y) => x.ate - y.ate).find((x) => pct <= x.ate);
+  return f ? f.corpos : 1;
 }
 
 /** Dano de um tiro que acertou a "distancia" px (pelas faixas de dano por distância). */
@@ -391,6 +402,10 @@ export function normalizarArma(d: unknown): ConfigArma | undefined {
     danoPorDistancia: Array.isArray(a.danoPorDistancia)
       ? a.danoPorDistancia.filter((f) => f && Number.isFinite(Number(f.ate))).map((f) => ({ ate: Math.max(0, Number(f.ate)), dano: Math.max(0, Number(f.dano) || 0) }))
       : [{ ate: 100, dano: num(a.dano, b.dano) }],
+    // Arma antiga (sem faixas): para no primeiro corpo
+    atravessaPorDistancia: Array.isArray(a.atravessaPorDistancia)
+      ? a.atravessaPorDistancia.filter((f) => f && Number.isFinite(Number(f.ate))).map((f) => ({ ate: Math.max(0, Math.min(100, Number(f.ate))), corpos: Math.max(1, Math.round(Number(f.corpos) || 1)) }))
+      : b.atravessaPorDistancia,
     linha: {
       opacidade: Math.max(0, Math.min(100, num(a.linha?.opacidade, OPACIDADE_ANTIGA[(a.linha as { visibilidade?: string } | undefined)?.visibilidade ?? ''] ?? b.linha.opacidade))),
       cor: typeof a.linha?.cor === 'string' ? a.linha.cor : b.linha.cor,
