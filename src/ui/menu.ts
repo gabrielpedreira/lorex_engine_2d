@@ -352,6 +352,7 @@ export class EditorMenu {
       if (i.uso !== 'arma') col.append(this.marcar('Some ao usar', i.consome, (v) => { i.consome = v; }, 'Desmarcado: continua no menu depois de usado (ex.: alicate reutilizável). A Área de uso também decide se gasta.'));
       if (i.uso === 'area') col.append(el('p', { class: 'dica-campo' }, 'Crie a área com a ferramenta Zona (Z) e, em Propriedades › Comportamento, escolha "Área de uso de item" com este nome.'));
     }
+    if (i.tipo === 'item') col.append(this.campo('No começo do teste', this.numero(i.inicial, (v) => { i.inicial = Math.max(0, Math.round(v)); }), 'Para testar: quantos já estão no menu ao começar o ▶ Testar (0 = nenhum). Depois o roteiro decide onde o item é encontrado.'));
     col.append(remover);
     return col;
   }

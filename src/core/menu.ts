@@ -39,6 +39,8 @@ export interface ConfigItem {
   arma: string;
   /** Some do inventário ao ser usado com sucesso. */
   consome: boolean;
+  /** Para testes: quantos já estão no menu no começo do ▶ Testar (0 = nenhum; o roteiro decide onde achar depois). */
+  inicial: number;
 }
 
 export interface ReceitaItem {
@@ -121,7 +123,7 @@ export interface ConfigItens {
 }
 
 export function itemBase(nome: string, d: Partial<ConfigItem> = {}): ConfigItem {
-  return { nome, tipo: 'item', espacos: 1, imagem: '', imagemGrande: '', descricao: '', uso: 'area', cura: 0, arma: '', consome: true, ...d };
+  return { nome, tipo: 'item', espacos: 1, imagem: '', imagemGrande: '', descricao: '', uso: 'area', cura: 0, arma: '', consome: true, inicial: 0, ...d };
 }
 
 export function itensPadrao(): ConfigItens {
@@ -146,7 +148,7 @@ export function normalizarItens(d: unknown): ConfigItens {
       tipo: i.tipo === 'arquivo' ? 'arquivo' : 'item', espacos: Number(i.espacos) === 2 ? 2 : 1,
       imagem: s(i.imagem), imagemGrande: s(i.imagemGrande), descricao: s(i.descricao),
       uso: usos.has(i.uso as UsoItem) ? i.uso as UsoItem : 'area', cura: Math.max(0, Number(i.cura) || 0), arma: s(i.arma),
-      consome: i.consome !== false,
+      consome: i.consome !== false, inicial: Math.max(0, Math.round(Number(i.inicial) || 0)),
     }));
   }
   const receitas = (Array.isArray(x.receitas) ? x.receitas : [])

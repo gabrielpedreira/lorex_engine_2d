@@ -197,7 +197,7 @@ export class ModoTeste {
       irPara: (f: string, op?: { chegada?: string; transicao?: Partial<Transicao> | string }) => t.viajar(t.viagemDoCodigo(f, op)),
       passar: (o: ObjetoFase) => {
         const v = viagemDe(t.mapa, t.estado.arquivoFase ?? '', o.id);
-        if (v) t.viajar(v, o); else t.toast(`${o.nome} não está conectada no Mapa (M).`);
+        if (v) t.viajar(v, o); else t.toast(`${o.nome} não está conectada no Mapa (M).`, true);
       },
       destinoDe: (o: ObjetoFase) => viagemDe(t.mapa, t.estado.arquivoFase ?? '', o.id),
       apertou: (a: string) => t.entradaJogo.apertou(a),
@@ -302,7 +302,7 @@ export class ModoTeste {
     this.elVer.hidden = true;
     this.elOlho.hidden = true;
     centro.append(this.elFoco, this.elVer, this.elOlho);
-    for (const x of [this.elPrompt, this.elInventario, this.elMensagem, this.elHudJogo]) { x.hidden = true; centro.append(x); }
+    for (const x of [this.elPrompt, this.elInventario, this.elMensagem, this.elAvisoJogo, this.elHudJogo]) { x.hidden = true; centro.append(x); }
     this.menu = new MenuJogo({
       menu: () => this.menuConfig, itens: () => this.itensConfig, url: (c) => this.urlImagem(c),
       inventario: () => this.mundo?.inventario ?? new Map(),
@@ -337,7 +337,7 @@ export class ModoTeste {
   alternarTelaCheia() {
     if (!this.ativo) return;
     if (document.fullscreenElement) void document.exitFullscreen();
-    else void this.centro.requestFullscreen().catch((err) => this.toast(`Tela cheia indisponível: ${String(err)}`));
+    else void this.centro.requestFullscreen().catch((err) => this.toast(`Tela cheia indisponível: ${String(err)}`, true));
   }
   private aoTelaCheia = () => {
     if (!document.fullscreenElement) this.saiuTelaCheiaEm = performance.now();
@@ -389,11 +389,11 @@ export class ModoTeste {
       return true;
     }
     if (it.uso === 'arma') {
-      if (!it.arma) { this.toast(`${nome}: escolha o arquivo da arma em Menu e itens.`); return false; }
+      if (!it.arma) { this.toast(`${nome}: escolha o arquivo da arma em Menu e itens.`, true); return false; }
       const atual = this.pers?.dados.arma;
       if (atual && (atual.nome === nome || it.arma === this.arquivoArma)) { this.toast(`${nome} já está em uso.`); return false; }
       void this.carregarArma(it.arma).then((a) => {
-        if (!a || !this.pers) { this.toast(`Não consegui carregar a arma ${it.arma}.`); return; }
+        if (!a || !this.pers) { this.toast(`Não consegui carregar a arma ${it.arma}.`, true); return; }
         this.pers.dados.arma = a; this.arquivoArma = it.arma; this.municao = a.pente; this.recargaAte = 0;
         LOG.add({ cat: 'personagem', texto: `equipou ${a.nome} (${a.pente}/${a.pente})` });
         this.toast(`Equipou: ${a.nome}`);
@@ -404,6 +404,8 @@ export class ModoTeste {
     return false;
   }
   private arquivoArma = '';
+  /** Arma em uso levada para a próxima sala (a sala nova recarrega o personagem do arquivo). */
+  private armaLevada: { arma: ConfigArma; arquivo: string } | null = null;
 
   /** Combinar (menu): pela tabela de combinações; o código (aoCombinar) pode cancelar. */
   private combinarItens(a: string, b: string) {
@@ -441,6 +443,13 @@ export class ModoTeste {
     if (!continuando) this.descobertos.clear();
     for (const [n, it] of this.descobertos) if (!this.itensConfig.itens.some((i) => i.nome === n)) this.itensConfig = { ...this.itensConfig, itens: [...this.itensConfig.itens, it] };
     this.saindo = false;
+    // Arma equipada pelo menu continua equipada na sala nova (com a munição que tinha)
+    if (!continuando) { this.armaLevada = null; this.arquivoArma = ''; }
+    if (this.armaLevada && this.pers) {
+      this.pers.dados.arma = this.armaLevada.arma; this.arquivoArma = this.armaLevada.arquivo;
+      LOG.add({ cat: 'personagem', texto: `continua com ${this.armaLevada.arma.nome}` });
+    }
+    this.armaLevada = null;
     this.reiniciarJogador();
     this.reiniciarMundo(continuando);
     this.posicionarChegada();
@@ -486,7 +495,7 @@ export class ModoTeste {
     document.removeEventListener('fullscreenchange', this.aoTelaCheia);
     if (document.fullscreenElement && !this.viajando) void document.exitFullscreen();
     this.hud.hidden = true;
-    for (const x of [this.elPrompt, this.elInventario, this.elToast, this.elMensagem, this.elHudJogo, this.elMorte, this.elOlho, this.elVer]) x.hidden = true;
+    for (const x of [this.elPrompt, this.elInventario, this.elToast, this.elMensagem, this.elAvisoJogo, this.elHudJogo, this.elMorte, this.elOlho, this.elVer]) x.hidden = true;
     this.elFoco.classList.remove('ativo');
     this.soltarEmpurrar(false);
     this.brilhos.removeFromParent(); this.brilhos.clear();
@@ -581,6 +590,13 @@ export class ModoTeste {
     this.inventarioLevado = null;
     // Começo da partida: a arma equipada já está no menu (ocupa os espaços dela)
     if (!levou && arma && !this.mundo.inventario.has(arma.nome)) this.mundo.inventario.set(arma.nome, 1);
+    // Itens de teste: "No começo do teste" (Menu e itens › Itens) já entram no menu
+    if (!levou) for (const it of this.itensConfig.itens) {
+      if (it.inicial > 0 && !this.mundo.inventario.has(it.nome)) {
+        this.mundo.inventario.set(it.nome, it.inicial);
+        LOG.add({ cat: 'mundo', texto: `item de teste no menu: ${it.nome}${it.inicial > 1 ? ` ×${it.inicial}` : ''}` });
+      }
+    }
     this.hudJogo.clear();
     this.valoresHud.clear();
     this.chaveHudTela = '';
@@ -610,11 +626,32 @@ export class ModoTeste {
     this.elInventario.hidden = false;
   }
 
-  private toast(texto: string) {
-    this.elToast.textContent = texto;
-    this.elToast.hidden = false;
-    clearTimeout(this.timerToast);
-    this.timerToast = window.setTimeout(() => { this.elToast.hidden = true; }, 2600);
+  /**
+   * Aviso rápido. Do JOGO (padrão): escrito direto na tela, embaixo, na fonte das legendas (aparece em tela cheia).
+   * Da ENGINE (engine = true: dicas de uso, erros de configuração): balão do editor, que some em tela cheia.
+   */
+  private toast(texto: string, engine = false) {
+    if (engine) {
+      this.elToast.textContent = texto;
+      this.elToast.hidden = false;
+      clearTimeout(this.timerToast);
+      this.timerToast = window.setTimeout(() => { this.elToast.hidden = true; }, 2600);
+      return;
+    }
+    this.textoAvisoJogo = texto;
+    this.posicionarAvisoJogo();
+    this.elAvisoJogo.hidden = false;
+    clearTimeout(this.timerAvisoJogo);
+    this.timerAvisoJogo = window.setTimeout(() => { this.elAvisoJogo.hidden = true; }, 2600);
+  }
+  private elAvisoJogo = el('div', { class: 'teste-mensagem teste-aviso-jogo', role: 'status' });
+  private timerAvisoJogo = 0;
+  private textoAvisoJogo = '';
+  private posicionarAvisoJogo() {
+    const r = this.retanguloTela();
+    const l = this.itensConfig.legenda;
+    this.elAvisoJogo.replaceChildren(this.textoLegenda(this.textoAvisoJogo, r.h));
+    Object.assign(this.elAvisoJogo.style, { left: `${r.x}px`, width: `${r.w}px`, top: `${r.y + r.h * (1 - l.margem / 100)}px`, transform: 'translateY(-100%)' });
   }
 
   private tratar(r: ResultadoInteracao, origem?: ObjetoFase) {
@@ -637,7 +674,7 @@ export class ModoTeste {
       const v = (r.passagem ? viagemDe(this.mapa, arquivo, r.passagem) : null)
         ?? (r.irPara ? { fase: r.irPara, chegada: '', transicao: transicaoPadrao('corte'), deFase: arquivo, dePassagem: r.passagem ?? '' } : null);
       if (v) this.viajar(v, origem);
-      else { LOG.add({ cat: 'mundo', texto: `${origem?.nome ?? 'passagem'}: não leva a lugar nenhum (sem conexão no Mapa)` }); this.toast('Esta passagem ainda não leva a lugar nenhum: conecte-a no Mapa (M).'); }
+      else { LOG.add({ cat: 'mundo', texto: `${origem?.nome ?? 'passagem'}: não leva a lugar nenhum (sem conexão no Mapa)` }); this.toast('Esta passagem ainda não leva a lugar nenhum: conecte-a no Mapa (M, true).'); }
     }
     this.aplicarVisibilidade();
     this.atualizarInventario();
@@ -667,6 +704,7 @@ export class ModoTeste {
     this.guardarMemoriaSala(v.deFase || (this.estado.arquivoFase ?? ''));
     this.inventarioLevado = this.mundo ? new Map(this.mundo.inventario) : null;
     this.municaoLevada = this.pers?.dados.arma ? this.municao : null;
+    this.armaLevada = this.pers?.dados.arma ? { arma: this.pers.dados.arma, arquivo: this.arquivoArma } : null;
     this.levarCodigo = this.motor ? { variaveis: this.motor.variaveis, jogador: this.motor.dadosJogador } : null;
     setTimeout(() => this.aoIrPara(v));
   }
@@ -751,7 +789,7 @@ export class ModoTeste {
     }
     if (this.mensagemAberta && ev.key === 'Escape') { ev.preventDefault(); this.mensagemAberta = false; this.elMensagem.hidden = true; this.elVer.hidden = true; return; }
     if (ev.key === 'Escape' || ev.key === 'F5') { ev.preventDefault(); this.parar(); return; }
-    if (ev.key === 'F6') { ev.preventDefault(); LOG.add({ cat: 'sistema', texto: 'Fase reiniciada (F6)' }); this.reiniciarTudo(); this.toast('Fase reiniciada'); return; }
+    if (ev.key === 'F6') { ev.preventDefault(); LOG.add({ cat: 'sistema', texto: 'Fase reiniciada (F6)' }); this.reiniciarTudo(); this.toast('Fase reiniciada', true); return; }
     // Morto: Enter (ou Interagir) volta logo no checkpoint
     if (this.mortoEm !== null && (ev.key === 'Enter' || this.ehDaAcao(ev.code, 'interagir'))) {
       ev.preventDefault(); ev.stopPropagation();
@@ -909,6 +947,7 @@ export class ModoTeste {
     this.desenharRastro(dtQ);
     this.atualizarHudTela();
     this.mostrarPrompt(prox);
+    this.acompanharLegenda();
     this.desenharBrilhos();
   }
 
@@ -1014,6 +1053,7 @@ export class ModoTeste {
   /** Mostra a legenda embaixo da tela do jogo (pausa até fechar com Interagir/Enter). */
   mostrarLegenda(texto: string) {
     this.mensagemAberta = true;
+    this.elAvisoJogo.hidden = true; // a legenda ocupa o mesmo lugar
     this.textoLegendaAtual = texto;
     this.posicionarLegenda();
     this.elMensagem.hidden = false;
@@ -1022,10 +1062,13 @@ export class ModoTeste {
   private quadroLegenda = '';
   /** A tela do jogo mudou de lugar/tamanho com a legenda aberta (câmera, zoom, tela cheia): reposiciona. */
   private acompanharLegenda() {
-    if (this.elMensagem.hidden) return;
+    if (this.elMensagem.hidden && this.elAvisoJogo.hidden) return;
     const r = this.retanguloTela();
     const k = `${Math.round(r.x)},${Math.round(r.y)},${Math.round(r.w)},${Math.round(r.h)}`;
-    if (k !== this.quadroLegenda) { this.quadroLegenda = k; this.posicionarLegenda(); }
+    if (k === this.quadroLegenda) return;
+    this.quadroLegenda = k;
+    if (!this.elMensagem.hidden) this.posicionarLegenda();
+    if (!this.elAvisoJogo.hidden) this.posicionarAvisoJogo();
   }
   private posicionarLegenda() {
     const r = this.retanguloTela();
@@ -1091,7 +1134,7 @@ export class ModoTeste {
     j.olhandoDireita = b.x + b.w / 2 > j.x;
     m.empurrando = id; m.marcarMudanca();
     LOG.add({ cat: 'personagem', texto: `empurrando ${o.nome}` });
-    this.toast(`Empurrando ${o.nome} · segure Interagir e use ← → · soltar a tecla ou pular solta`);
+    this.toast(`Empurrando ${o.nome} · segure Interagir e use ← → · soltar a tecla ou pular solta`, true);
     if (this.pers?.dados.animacoes.empurrar) this.pers.animador.tocar('empurrar', true);
   }
 

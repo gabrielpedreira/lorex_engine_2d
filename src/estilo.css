@@ -908,7 +908,7 @@ body.redimensionando-x #app, body.redimensionando-y #app { transition: none; }
 
 /* Tela cheia do ▶ Testar: só o jogo (sem o painel "Testando" e as barras do editor) */
 .cenario:fullscreen { background: #000; }
-.cenario:fullscreen > :not(canvas):not(.menu-jogo):not(.teste-toast):not(.teste-mensagem):not(.teste-prompt):not(.teste-morte):not(.teste-hud-tela):not(.teste-hud-jogo):not(.tela-transicao):not(.teste-olho):not(.teste-foco):not(.teste-ver) { display: none !important; }
+.cenario:fullscreen > :not(canvas):not(.menu-jogo):not(.teste-mensagem):not(.teste-prompt):not(.teste-morte):not(.teste-hud-tela):not(.teste-hud-jogo):not(.tela-transicao):not(.teste-olho):not(.teste-foco):not(.teste-ver) { display: none !important; }
 .tela-transicao.no-jogo { position: absolute; inset: auto; }
 .modal-largo { width: min(860px, 92vw); max-height: 86vh; display: flex; flex-direction: column; gap: 10px; }
 .grade-imagens { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; overflow: auto; min-height: 200px; max-height: 56vh; padding: 2px; }
